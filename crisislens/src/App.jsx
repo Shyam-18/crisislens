@@ -26,6 +26,32 @@ const strategyDefs = [
 ];
 
 /* =======================
+   STRATEGY EXPLANATIONS
+======================= */
+const strategyDescriptions = {
+  "Greedy Severity First": {
+    idea: "Rushes immediately to the most critical zones.",
+    good: "Reduces visible danger quickly.",
+    bad: "Quiet zones may be ignored until too late."
+  },
+  "Fastest Resolution": {
+    idea: "Focuses on zones that can be stabilized fastest.",
+    good: "Clears small problems efficiently.",
+    bad: "May neglect large or high-risk areas."
+  },
+  "Risk-Weighted Optimization": {
+    idea: "Balances severity, population, and neglect over time.",
+    good: "Prevents long-term damage accumulation.",
+    bad: "Initial response may appear slower."
+  },
+  "Random Baseline": {
+    idea: "Makes decisions without any logic.",
+    good: "Acts as a comparison baseline.",
+    bad: "Highly inefficient and unpredictable."
+  }
+};
+
+/* =======================
    CRISIS SITUATIONS
 ======================= */
 const crisisSituations = {
@@ -72,35 +98,6 @@ Neglected zones can deteriorate rapidly into large-scale incidents.
 `
 };
 
-/* =======================
-   STRATEGY EXPLANATIONS
-======================= */
-const strategyDescriptions = {
-  "Greedy Severity First": {
-    idea: "Rushes immediately to the most critical zones.",
-    good: "Reduces visible danger quickly.",
-    bad: "Quiet zones may be ignored until too late."
-  },
-  "Fastest Resolution": {
-    idea: "Focuses on zones that can be stabilized fastest.",
-    good: "Clears small problems efficiently.",
-    bad: "May neglect large or high-risk areas."
-  },
-  "Risk-Weighted Optimization": {
-    idea: "Balances severity, population, and neglect over time.",
-    good: "Prevents long-term damage accumulation.",
-    bad: "Initial response may appear slower."
-  },
-  "Random Baseline": {
-    idea: "Makes decisions without any logic.",
-    good: "Acts as a comparison baseline.",
-    bad: "Highly inefficient and unpredictable."
-  }
-};
-
-/* =======================
-   CRISIS THEMES
-======================= */
 const crisisThemes = {
   Earthquake: {
     bg: "linear-gradient(135deg, rgba(31,41,51,0.85), rgba(0,0,0,0.85))",
@@ -148,7 +145,7 @@ function BackgroundVideo({ src }) {
 
   useEffect(() => {
     if (videoRef.current) {
-      videoRef.current.playbackRate = 0.5;
+      videoRef.current.playbackRate = 0.4; // slow motion
     }
   }, [src]);
 
@@ -164,22 +161,25 @@ function BackgroundVideo({ src }) {
       muted
       playsInline
       preload="auto"
+      style={{ opacity: 0.4 }}
     />
   );
 }
 
 export default function App() {
-  const theme = crisisThemes[baseScenario.type];
   const [time, setTime] = useState(0);
+  const [selectedStrategy, setSelectedStrategy] = useState(null);
 
   const [states, setStates] = useState(() =>
     strategyDefs.map(s => ({
       name: s.name,
+      description: strategyDescriptions[s.name],
       sim: createSimulation(s.fn, baseScenario),
       zones: JSON.parse(JSON.stringify(baseScenario.zones)),
       casualties: 0,
       treated: [],
       explanation: "",
+      visitHistory: [],
       done: false
     }))
   );
@@ -206,49 +206,55 @@ export default function App() {
             casualties: totalCasualties,
             treated: result.treated.map(z => z.id),
             explanation: result.explanation,
+            visitHistory: [
+              ...s.visitHistory,
+              {
+                time: result.time,
+                zones: result.treated.map(z => z.id)
+              }
+            ],
             done: result.done
           };
         })
       );
 
-      setTime(t => (t < baseScenario.duration ? t + 1 : t));
+      setTime(t =>
+        t < baseScenario.duration ? t + 1 : t
+      );
     }, 1000);
 
     return () => clearInterval(interval);
   }, []);
 
-  const leader = [...states].sort((a, b) => a.casualties - b.casualties)[0];
-
   return (
     <div className="min-h-screen relative text-white">
+      {/* 🎥 BACKGROUND VIDEO */}
       <BackgroundVideo src={crisisVideos[baseScenario.type]} />
 
-      <div
-        className="relative z-10 min-h-screen p-6"
-        style={{ background: theme.bg }}
-      >
-        {/* HEADER */}
-        <h1 className="text-3xl font-bold mb-1">
-          {theme.icon} CrisisLens
-        </h1>
+      {/* CONTENT LAYER */}
+      <div className="relative z-10 min-h-screen p-6 bg-black/60">
+        <h1 className="text-3xl font-bold mb-1">🔥 CrisisLens</h1>
 
-        <p className={`mb-4 ${theme.accent}`}>
-          Crisis Type: <span className="font-semibold">{baseScenario.type}</span>
+        <p className="mb-3 text-slate-300">
+          Crisis Type: <b>{baseScenario.type}</b>
         </p>
 
-        {/* ✅ SITUATION OVERVIEW (ADDED) */}
+        {/* SITUATION OVERVIEW */}
         <div className="mb-6 p-4 rounded-xl bg-black/40 border border-slate-700">
           <h3 className="font-semibold mb-2">🧭 Situation Overview</h3>
-          <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-line">
+          <p className="text-sm text-slate-300 whitespace-pre-line">
             {crisisSituations[baseScenario.type]}
           </p>
         </div>
 
-        <p className="mb-6 text-sm text-slate-300">
+        <p className="mb-4 text-sm text-slate-400">
           ⏱ Time: {time} / {baseScenario.duration} minutes
         </p>
 
-        <h2 className="text-xl font-semibold mb-3">Live Strategy Race</h2>
+        {/* STRATEGY RACE */}
+        <h2 className="text-xl font-semibold mb-3">
+          Live Strategy Race
+        </h2>
 
         <div className="grid md:grid-cols-4 gap-4 mb-8">
           {states.map(s => (
@@ -258,19 +264,47 @@ export default function App() {
               casualties={s.casualties}
               treated={s.treated}
               explanation={s.explanation}
-              active={leader.name === s.name}
-              description={strategyDescriptions[s.name]}
+              description={s.description}
+              active={selectedStrategy?.name === s.name}
+              onClick={() =>
+                setSelectedStrategy(
+                  selectedStrategy?.name === s.name ? null : s
+                )
+              }
             />
           ))}
         </div>
 
+        {/* DECISION PATH */}
+        {selectedStrategy && (
+          <div className="mb-8 p-4 bg-black/50 border border-slate-700 rounded-xl">
+            <h3 className="font-semibold mb-2">
+              🧭 Decision Path — {selectedStrategy.name}
+            </h3>
+
+            <ul className="text-sm text-slate-300 max-h-60 overflow-y-auto">
+              {selectedStrategy.visitHistory.map((v, i) => (
+                <li key={i}>
+                  Minute {v.time} →{" "}
+                  {v.zones.length
+                    ? v.zones.join(", ")
+                    : "No zones treated"}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* ZONE GRID */}
         <h2 className="text-xl font-semibold mb-3">
           Zone State (Optimized Strategy)
         </h2>
 
         <ZoneGrid
           zones={
-            states.find(s => s.name === "Risk-Weighted Optimization").zones
+            states.find(
+              s => s.name === "Risk-Weighted Optimization"
+            ).zones
           }
         />
       </div>
